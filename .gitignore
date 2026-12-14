@@ -1,0 +1,6 @@
+# build trees (CMake, Igor)
+**/out/
+**/output/
+source/GMSensors_gml/extensions/GMSensors/source/build/
+*.user
+.vs/

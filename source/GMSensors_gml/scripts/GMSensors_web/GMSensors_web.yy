@@ -1,0 +1,10 @@
+{
+  "$GMScript":"v1",
+  "%Name":"GMSensors_web",
+  "isCompatibility":false,
+  "isDnD":false,
+  "name":"GMSensors_web",
+  "parent":{"name":"GMSensors","path":"folders/GMSensors.yy",},
+  "resourceType":"GMScript",
+  "resourceVersion":"2.0",
+}

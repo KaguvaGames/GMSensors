@@ -1,0 +1,19 @@
+{
+  "pre": [
+    {"cdp": ["Emulation.setSensorOverrideEnabled", {"enabled": true, "type": "accelerometer", "metadata": {"available": true}}]},
+    {"cdp": ["Emulation.setSensorOverrideEnabled", {"enabled": true, "type": "linear-acceleration", "metadata": {"available": true}}]},
+    {"cdp": ["Emulation.setSensorOverrideEnabled", {"enabled": true, "type": "gyroscope", "metadata": {"available": true}}]},
+    {"cdp": ["Emulation.setSensorOverrideEnabled", {"enabled": true, "type": "absolute-orientation", "metadata": {"available": true}}]},
+    {"cdp": ["Emulation.setSensorOverrideEnabled", {"enabled": true, "type": "relative-orientation", "metadata": {"available": true}}]},
+    {"cdp": ["Emulation.setSensorOverrideReadings", {"type": "accelerometer", "reading": {"xyz": {"x": 1.0, "y": 9.0, "z": 3.5}}}]},
+    {"cdp": ["Emulation.setSensorOverrideReadings", {"type": "linear-acceleration", "reading": {"xyz": {"x": 0.2, "y": -0.3, "z": 0.5}}}]},
+    {"cdp": ["Emulation.setSensorOverrideReadings", {"type": "gyroscope", "reading": {"xyz": {"x": 0.1, "y": 0.2, "z": 0.3}}}]},
+    {"cdp": ["Emulation.setSensorOverrideReadings", {"type": "absolute-orientation", "reading": {"quaternion": {"x": 0, "y": 0, "z": 0.25881905, "w": 0.96592583}}}]},
+    {"cdp": ["Emulation.setSensorOverrideReadings", {"type": "relative-orientation", "reading": {"quaternion": {"x": 0, "y": 0, "z": 0.25881905, "w": 0.96592583}}}]}
+  ],
+  "steps": [
+    {"until": "GMSN: RESULT", "timeout": 90000},
+    {"shot": "tests"},
+    {"eval": "JSON.stringify({perm: GMSensors_state.permission, motionData: GMSensors_state.motionSeenData, motionEmpty: GMSensors_state.motionSeenEmpty, orient: GMSensors_state.orientationEvent})"}
+  ]
+}

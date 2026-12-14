@@ -1,0 +1,366 @@
+[gml_api]
+module GMSensors;
+
+// GMSensors: device motion and environment sensors for GameMaker.
+//
+// Android: SensorManager. iOS: CoreMotion (CMMotionManager, CMAltimeter, CMPedometer) + UIDevice proximity.
+// HTML5: DeviceMotionEvent / DeviceOrientationEvent (with the iOS Safari permission prompt) and the Generic Sensor
+// API where the browser has it. Windows: the accelerometer, gyroscope and light sensor of laptops and tablets that have
+// them (Windows.Devices.Sensors). macOS and Linux: every sensor reports NotAvailable.
+//
+// Flow: sensors_is_available(type) -> (sensors_request_permission(type, callback) for steps, pressure and web on
+// iOS) -> sensors_start(type, rate_hz, callback) -> read sensors_get(type) / sensors_get_value(type, axis) each step,
+// or take every sample in the callback -> sensors_stop(type).
+//
+// Units are the same everywhere: m/s^2 (acceleration, gravity), rad/s (gyroscope), microtesla (magnetometer), hPa
+// (pressure), cm (proximity), lux (light), degrees (attitude angles), seconds (timestamps).
+// Axes follow Android's convention on every platform: x to the right of the screen, y to its top, z out of the screen
+// towards the player; a device lying flat, screen up, reads +9.81 on z. By default the axes follow the screen's
+// current rotation (sensors_set_axes).
+// Callbacks run on the game thread at the start of the next frame. Off the supported platforms every call
+// returns its "nothing" value and sensors report NotAvailable.
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------------------------------------------------
+
+[global, bind = typed_gml]
+enum SensorType : int32
+{
+    Accelerometer = 0,        // x, y, z: acceleration including gravity, m/s^2
+    Gyroscope = 1,            // x, y, z: rotation speed around each axis, rad/s (counter-clockwise is positive)
+    Magnetometer = 2,         // x, y, z: magnetic field, microtesla (calibrated)
+    Gravity = 3,              // x, y, z: gravity alone, m/s^2
+    LinearAcceleration = 4,   // x, y, z: acceleration without gravity, m/s^2
+    Attitude = 5,             // x, y, z, w: rotation quaternion (device -> world: x east, y north, z up);
+                              // azimuth (0 = north, clockwise, 0..360), pitch (-90..90), roll (-180..180), degrees
+    Pressure = 6,             // x: air pressure, hPa; y: altitude change since sensors_start, metres
+    Proximity = 7,            // x: distance, cm (iOS / near-far sensors: 0 near, 5 far); y: 1 near, 0 far
+    Light = 8,                // x: ambient light, lux
+    StepCounter = 9,          // x: steps since sensors_start; y: distance, metres (iOS only, else 0)
+    StepDetector = 10         // one sample per step; x: steps since sensors_start
+}
+
+[global, bind = typed_gml]
+enum SensorsError : int32
+{
+    Ok = 0,
+    NotAvailable = -1,        // this device / browser / platform has no such sensor
+    InvalidArgument = -2,     // unknown SensorType, negative rate, bad axis...
+    PermissionDenied = -3,    // the player said no (or a policy blocks it)
+    PermissionNeeded = -4,    // call sensors_request_permission first
+    NotRunning = -5,          // the sensor is not started
+    Busy = -6,                // a permission request for it is already waiting
+    Failed = -7,              // the platform refused or stopped the sensor; sensors_last_error() says why
+    NoActivity = -100         // Android: the game activity is not available yet
+}
+
+[global, bind = typed_gml]
+enum SensorsPermission : int32
+{
+    Granted = 0,              // also for sensors that need no permission
+    Denied = 1,
+    NotDetermined = 2,        // not asked yet: sensors_request_permission shows the prompt
+    Restricted = 3,           // iOS: parental controls / device policy
+    Unavailable = 4           // no such sensor here
+}
+
+[global, bind = typed_gml]
+enum SensorsAccuracy : int32
+{
+    Unknown = -1,
+    Unreliable = 0,           // e.g. the compass needs calibrating (wave the device in a figure 8)
+    Low = 1,
+    Medium = 2,
+    High = 3
+}
+
+// sensors_set_axes
+[global, bind = typed_gml]
+enum SensorsAxes : int32
+{
+    Device = 0,               // the device's natural axes, whatever the screen's rotation
+    Screen = 1                // x / y follow the screen as the game is drawn (default)
+}
+
+// sensors_get_value: which field of the latest reading
+[global, bind = typed_gml]
+enum SensorsAxis : int32
+{
+    X = 0,
+    Y = 1,
+    Z = 2,
+    W = 3,
+    Azimuth = 4,
+    Pitch = 5,
+    Roll = 6,
+    Accuracy = 7,
+    Timestamp = 8,
+    Count = 9
+}
+
+// Common sampling rates for sensors_start, in samples per second (any other number works too)
+[global, bind = typed_gml]
+enum SensorsRate : int32
+{
+    Fastest = 0,              // as fast as the device allows (Android caps it at 200 Hz without HIGH_SAMPLING_RATE_SENSORS)
+    Normal = 5,
+    UI = 16,
+    Game = 50,
+    High = 100
+}
+
+// Ready-made events found in the sensors' samples (sensors_gesture_start)
+[global, bind = typed_gml]
+enum SensorsGesture : int32
+{
+    BackTap = 0,              // one, two or three knocks on the back of the device (accelerometer)
+    Wave = 1,                 // a hand passing over the proximity sensor
+    Cover = 2,                // the light sensor covered, and uncovered again
+    Tilt = 3                  // leaning the device or laptop away from how it was held (accelerometer)
+}
+
+[global, bind = typed_gml]
+enum SensorsDirection : int32
+{
+    None = 0,
+    Left = 1,                 // the left edge goes down
+    Right = 2,
+    Away = 3,                 // the top of the screen goes away from the player
+    Toward = 4                // the top of the screen comes towards the player
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Structs
+// ---------------------------------------------------------------------------------------------------------------------
+
+// sensors_get() and every callback sample
+[global]
+class `[[SensorsReading]]` prototype Object
+{
+    [field, type_hint = `SensorType`]
+    property type : int32 { get; set; }
+    // Ok for a sample. In a callback: an error when the sensor could not start or stopped by itself (permission
+    // taken away, device lost); then no more samples come until sensors_start again
+    [field, type_hint = `SensorsError`]
+    property error : int32 { get; set; }
+    [field] property x : real { get; set; }
+    [field] property y : real { get; set; }
+    [field] property z : real { get; set; }
+    // Attitude only: the quaternion's w
+    [field] property w : real { get; set; }
+    // Attitude only, degrees
+    [field] property azimuth : real { get; set; }
+    [field] property pitch : real { get; set; }
+    [field] property roll : real { get; set; }
+    [field, type_hint = `SensorsAccuracy`]
+    property accuracy : int32 { get; set; }
+    // Seconds on a monotonic clock (compare readings; the zero point differs between platforms)
+    [field] property timestamp : real { get; set; }
+    // Samples received since sensors_start (0 = no sample yet: the other fields are 0)
+    [field] property count : real { get; set; }
+}
+
+// sensors_get_info()
+[global]
+class `[[SensorsInfo]]` prototype Object
+{
+    [field, type_hint = `SensorType`]
+    property type : int32 { get; set; }
+    [field] property available : bool { get; set; }
+    // The hardware's name and vendor where the platform says ("" otherwise)
+    [field] property name : string { get; set; }
+    [field] property vendor : string { get; set; }
+    // What feeds it: "SensorManager", "CoreMotion", "CMAltimeter", "CMPedometer", "UIDevice", "DeviceMotionEvent",
+    // "DeviceOrientationEvent", "Generic Sensor API", or "" when not available
+    [field] property source : string { get; set; }
+    // In the sensor's units; 0 when unknown
+    [field] property max_range : real { get; set; }
+    [field] property resolution : real { get; set; }
+    // Highest sampling rate, Hz; 0 when unknown or when it only reports changes
+    [field] property max_rate : real { get; set; }
+    // milliamperes while running; 0 when unknown
+    [field] property power : real { get; set; }
+    // sensors_get_permission() for this sensor
+    [field, type_hint = `SensorsPermission`]
+    property permission : int32 { get; set; }
+}
+
+// sensors_request_permission's callback argument
+[global]
+class `[[SensorsPermissionResult]]` prototype Object
+{
+    [field, type_hint = `SensorType`]
+    property type : int32 { get; set; }
+    [field] property granted : bool { get; set; }
+    [field, type_hint = `SensorsPermission`]
+    property status : int32 { get; set; }
+    // Ok when granted, else a SensorsError
+    [field, type_hint = `SensorsError`]
+    property error : int32 { get; set; }
+    [field] property message : string { get; set; }
+}
+
+// sensors_gesture_start's callback argument
+[global]
+class `[[SensorsGestureEvent]]` prototype Object
+{
+    [field, type_hint = `SensorsGesture`]
+    property gesture : int32 { get; set; }
+    // Ok for an event; else the gesture could not start or its sensor stopped, and no more events come
+    [field, type_hint = `SensorsError`]
+    property error : int32 { get; set; }
+    // Cover: true covered, false uncovered. Tilt: true leaning, false back to level. The others: always true
+    [field] property active : bool { get; set; }
+    // BackTap: how many knocks, 1 to 3. The others: 1 when active, else 0
+    [field] property count : int32 { get; set; }
+    // Tilt: which way
+    [field, type_hint = `SensorsDirection`]
+    property direction : int32 { get; set; }
+    // BackTap: the strongest knock, m/s^2. Wave: how long the hand was near, seconds. Cover: the light now as a part of
+    // the light before (0..1). Tilt: degrees from level
+    [field] property value : real { get; set; }
+    // Seconds, on the sensors' clock
+    [field] property timestamp : real { get; set; }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Library
+// ---------------------------------------------------------------------------------------------------------------------
+
+// "GMSensors 1.1.0 (Android)", "(iOS)", "(HTML5)", "(Windows)", "(macOS: no sensors)"
+[global, bind = typed_gml]
+function sensors_get_version() : string;
+
+// Why the last call that failed did (the text stays until another call fails)
+[global, bind = typed_gml]
+function sensors_last_error() : string;
+
+// Stops every sensor and drops every callback. Called at game end by itself.
+[global, finish_fn, bind = typed_gml]
+function sensors_shutdown() : unit;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Discovery and permissions
+// ---------------------------------------------------------------------------------------------------------------------
+
+// True when the device has this sensor (on HTML5: when the browser offers it; some desktop browsers offer motion
+// events that never fire, see the docs)
+[global, bind = typed_gml]
+function sensors_is_available([type_hint = `SensorType`] type : int32) : bool;
+
+[global, bind = typed_gml, type_hint = `SensorsInfo`]
+function sensors_get_info([type_hint = `SensorType`] type : int32) : gmval;
+
+// Granted for sensors that need no permission. Needs one: StepCounter / StepDetector (Android 10+ "physical
+// activity", iOS "Motion & Fitness"), Pressure on iOS (Motion & Fitness), every motion sensor in Safari on iOS 13+.
+[global, bind = typed_gml]
+function sensors_get_permission([type_hint = `SensorType`] type : int32) : int32;
+
+// Asks the player for the sensor's permission. callback(result : SensorsPermissionResult) is called exactly once
+// (at once when nothing needs asking). Returns Ok, or the error the callback also gets.
+// HTML5 on iOS: browsers only show the prompt during a tap, so it appears on the player's next tap or click.
+[global, bind = typed_gml]
+function sensors_request_permission([type_hint = `SensorType`] type : int32, callback : func) : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Start / stop
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Starts a sensor at about rate_hz samples per second (a SensorsRate, or any number; 0 = as fast as possible; the
+// platform may deliver faster or slower). callback(reading : SensorsReading) gets every sample (optional: pass
+// undefined and read sensors_get instead). Starting a running sensor changes its rate and replaces its callback.
+// Returns Ok or a SensorsError; on failure the callback also gets one reading with that error.
+[global, bind = typed_gml]
+function sensors_start([type_hint = `SensorType`] type : int32, rate_hz : real, [type_hint = `func?`] callback : gmval) : int32;
+
+// Stops it and drops its callback (the last reading stays readable). Returns Ok or NotRunning.
+[global, bind = typed_gml]
+function sensors_stop([type_hint = `SensorType`] type : int32) : int32;
+
+[global, bind = typed_gml]
+function sensors_stop_all() : unit;
+
+[global, bind = typed_gml]
+function sensors_is_running([type_hint = `SensorType`] type : int32) : bool;
+
+// Samples received in the last second (what the platform really delivers)
+[global, bind = typed_gml]
+function sensors_get_rate([type_hint = `SensorType`] type : int32) : real;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Reading
+// ---------------------------------------------------------------------------------------------------------------------
+
+// The latest sample (count = 0 when none has arrived yet)
+[global, bind = typed_gml, type_hint = `SensorsReading`]
+function sensors_get([type_hint = `SensorType`] type : int32) : gmval;
+
+// One field of the latest sample, without making a struct (cheap enough for every step)
+[global, bind = typed_gml]
+function sensors_get_value([type_hint = `SensorType`] type : int32, [type_hint = `SensorsAxis`] axis : int32) : real;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Axes
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Screen (default): x / y / attitude follow the screen as the game is drawn, so "tilt right" is the same in portrait
+// and landscape. Device: the hardware's own axes. Applies to the next samples.
+[global, bind = typed_gml]
+function sensors_set_axes([type_hint = `SensorsAxes`] axes : int32) : unit;
+
+[global, bind = typed_gml]
+function sensors_get_axes() : int32;
+
+// The screen rotation used for Screen axes: 0, 90, 180 or 270 degrees counter-clockwise from the device's natural
+// orientation. -1 (default) = follow the display; set it when the platform can't tell (some browsers)
+[global, bind = typed_gml]
+function sensors_set_screen_rotation(degrees : int32) : unit;
+
+// The rotation in use now (0, 90, 180 or 270)
+[global, bind = typed_gml]
+function sensors_get_screen_rotation() : int32;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Gestures: back tap, wave, cover, tilt
+// ---------------------------------------------------------------------------------------------------------------------
+
+// Starts watching for a gesture; callback(event : SensorsGestureEvent) gets each one. It runs its own sensor, beside
+// whatever sensors_start runs. sensitivity 0 (only clear, strong ones) to 1 (small ones too), 0.5 is the usual.
+// cooldown: seconds after an event in which no new one starts; -1 = the gesture's own (0.3, Cover 0.5). Starting a
+// running gesture changes its settings and callback. Returns Ok or a SensorsError (NotAvailable without the sensor;
+// PermissionNeeded in Safari on iOS: sensors_request_permission(SensorType.Accelerometer) first); on failure the
+// callback also gets one event with that error.
+// BackTap waits 0.4 s after the last knock, to know how many there were.
+[global, bind = typed_gml]
+function sensors_gesture_start([type_hint = `SensorsGesture`] gesture : int32, sensitivity : real, cooldown : real, callback : func) : int32;
+
+// Returns Ok or NotRunning. sensors_stop_all and sensors_shutdown stop gestures too.
+[global, bind = typed_gml]
+function sensors_gesture_stop([type_hint = `SensorsGesture`] gesture : int32) : int32;
+
+// True when this device has the sensor the gesture needs
+[global, bind = typed_gml]
+function sensors_gesture_is_available([type_hint = `SensorsGesture`] gesture : int32) : bool;
+
+[global, bind = typed_gml]
+function sensors_gesture_is_running([type_hint = `SensorsGesture`] gesture : int32) : bool;
+
+// Tilt: how the device is held now becomes level (it is also taken when the gesture starts)
+[global, bind = typed_gml]
+function sensors_gesture_recenter() : unit;
+
+// BackTap: "the screen is being touched": what shakes the device now is no knock. Android, iOS and HTML5 notice
+// touches by themselves; call it for other bumps the game knows about (a controller's rumble, vibration).
+[global, bind = typed_gml]
+function sensors_gesture_touch() : unit;
+
+// Trying gestures without the sensor (in the IDE, in tests): while on, gestures start on every platform and only see
+// the samples from sensors_gesture_feed. Switching it on or off stops the running gestures.
+[global, bind = typed_gml]
+function sensors_gesture_simulate(on : bool) : unit;
+
+// One made-up sample: time in seconds (rising), and x, y, z as sensors_get gives them (BackTap, Tilt: accelerometer;
+// Wave: x = 1 near, 0 far; Cover: x = lux). Returns Ok, NotRunning or InvalidArgument (not simulating).
+[global, bind = typed_gml]
+function sensors_gesture_feed([type_hint = `SensorsGesture`] gesture : int32, time : real, x : real, y : real, z : real) : int32;
