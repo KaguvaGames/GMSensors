@@ -262,6 +262,11 @@ From `source/GMSensors_gml/extensions/GMSensors/source`:
 | iOS | `cmake --preset ios-xcframework-release` then `cmake --build --preset ios-xcframework-release --target package_ios_xcframework` | `iOSSourceFromMac/GMSensors.zip` |
 | Android | nothing to build: GameMaker compiles the Java | |
 
+## Support
+
+GMSensors is free, also in games that you sell (see the licence). If it helps your game, you can support Kaguva Games
+on Ko-fi: https://ko-fi.com/kaguva. Tips pay for new extensions and test devices. They are never required.
+
 ## Licence
 
 GMSensors: free to use, also in games you sell. Your game's credits must say "Uses GMSensors by Kaguva Games". See [LICENSE](LICENSE).
