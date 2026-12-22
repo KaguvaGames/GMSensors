@@ -14,7 +14,8 @@ The `Autotest` configuration starts in `rm_sn_tests` and logs `GMSN: PASS|FAIL|S
 | macOS | `bash tools/mac/sn_run_mac.sh` | 254 passed, 0 failed, 2 skipped |
 | macOS, made-up sensors | `FAKE=1 bash tools/mac/sn_run_mac.sh` | **282 passed, 0 failed** |
 | iOS simulator | `bash tools/mac/sn_ios_sim.sh` | 253 passed, 0 failed, 2 skipped (no sensors there) |
-| iPhone 13 | by hand | 215 passed with 1.0.0; **1.1.0 not run yet** |
+| iPhone 13 (iOS 27.2.1) | by hand | **296 passed, 0 failed** with 1.1.0 |
+| Pixel 9 (Android 17) | Autotest APK, lying still on a charger | **309 passed, 0 failed** (2026-12-22), same gesture checksum; real accelerometer, gyroscope, proximity and light found, no event at rest |
 | Linux | | not built |
 
 ## Gestures

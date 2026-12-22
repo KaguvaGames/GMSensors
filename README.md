@@ -6,7 +6,7 @@ step detector. One API on every platform, with the same units and the same axes.
 
 | Platform | Source | Autotest (2026-12-13, version 1.1.0) |
 |---|---|---|
-| Android | `SensorManager` (Java, `AndroidSource/Java/GMSensors.java`) | **315 passed** on the Android 15 emulator; no real phone yet |
+| Android | `SensorManager` (Java, `AndroidSource/Java/GMSensors.java`) | **315 passed** on the Android 15 emulator; **309 passed** on a Pixel 9 (Android 17, 2026-12-22) |
 | iOS (15 or later) | CoreMotion: `CMMotionManager`, `CMAltimeter`, `CMPedometer`; `UIDevice` proximity | **253 passed**, 2 skipped in the iOS 27 simulator (it has no sensors). Version 1.1.0: **296 passed** on an iPhone 13 (iOS 27.2.1) |
 | HTML5 | `DeviceMotionEvent`, `DeviceOrientationEvent` (+ the iOS Safari prompt), Generic Sensor API | **296 passed** in headless Edge with emulated sensors |
 | Windows | `Windows.Devices.Sensors`: accelerometer, gyroscope and light, where the PC has them | **277 passed** on a Lenovo laptop with an accelerometer and a light sensor |
