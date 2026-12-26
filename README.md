@@ -16,6 +16,19 @@ step detector. One API on every platform, with the same units and the same axes.
 It also turns the raw samples into ready-made [gestures](#gestures): knocks on the back of the phone, a hand waved over
 it, a covered light sensor, and tilts of a phone or laptop.
 
+## When to use it
+
+**A good choice for:**
+
+- Compass, gyroscope, steps, air pressure or light in a phone game, with the same units and directions everywhere.
+- Special moves such as knocks on the back of the phone or a hand waved over it.
+
+**Better with something else:**
+
+- Simple tilt control on a phone: GameMaker's own device_get_tilt_x and device_get_tilt_y are enough.
+- Steps walked while the game was closed: use GMHealth, which reads them from Apple Health or Health Connect.
+- Games for Macs and Linux computers: they give no sensors here, so use the mouse, or GMSDLGamepad for a controller's gyro.
+
 ## Quick start
 
 ```gml
